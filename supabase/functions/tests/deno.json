@@ -1,0 +1,10 @@
+{
+  "imports": {
+    "@electric-sql/pglite": "npm:@electric-sql/pglite@0.6.3"
+  },
+  "tasks": {
+    "test": "deno check . ../auth-api/index.ts && deno test --allow-read --allow-env .",
+    "serve": "deno run --allow-read --allow-env --allow-net dev_server.ts"
+  },
+  "fmt": { "lineWidth": 120 }
+}

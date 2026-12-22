@@ -1,0 +1,66 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'com.salespipeline.app'
+    compileSdk {
+        version = release(37)
+    }
+
+    defaultConfig {
+        applicationId = 'com.salespipeline.app'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1.0'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+
+        // The auth-api function. The UI tests use a local copy: -PauthApiUrl=http://10.0.2.2:8787/auth-api
+        def authApiUrl = providers.gradleProperty('authApiUrl')
+                .getOrElse('https://bowcpyoobxjwzemugbes.supabase.co/functions/v1/auth-api')
+        buildConfigField 'String', 'AUTH_API_URL', "\"$authApiUrl\""
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            // The build machine's throwaway key, which is fine for trying the app out. Sharing it
+            // needs a permanent key, because Android only updates an app signed with the same one.
+            signingConfig = signingConfigs.debug
+        }
+    }
+
+    // The app is written in Java only.
+    enableKotlin = false
+
+    buildFeatures {
+        buildConfig = true
+        viewBinding = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        test {
+            // The email and password examples that the server's tests use too.
+            resources.srcDir rootProject.file('testdata')
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'com.google.android.material:material:1.14.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20261213'
+
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+}
