@@ -26,7 +26,7 @@ android {
         release {
             minifyEnabled = true
             shrinkResources = true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             // The build machine's throwaway key, which is fine for trying the app out. Sharing it
             // needs a permanent key, because Android only updates an app signed with the same one.
             signingConfig = signingConfigs.debug

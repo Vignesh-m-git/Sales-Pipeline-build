@@ -56,9 +56,7 @@ import org.junit.runner.RunWith;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
@@ -294,44 +292,28 @@ public class SignInTest {
         return null;
     }
 
-    /** Runs a script in the home feed and returns what it gives back, as JSON text. */
-    private static String inFeed(String script) {
-        AtomicReference<String> value = new AtomicReference<>();
-        CountDownLatch done = new CountDownLatch(1);
-        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
-            MainActivity home = feedActivity();
-            if (home == null) {
-                done.countDown();
-                return;
-            }
-            home.feed().evaluateJavascript(script, result -> {
-                value.set(result);
-                done.countDown();
-            });
-        });
-        try {
-            done.await(10, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        return value.get();
-    }
-
     private static void waitForFeedEmail(String email) {
-        String expected = "\"" + email + "\"";
         for (int i = 0; i < 50; i++) {
-            if (expected.equals(inFeed("document.getElementById('account-email').textContent"))) {
-                // Playing clips keep the screen redrawing, which stops Espresso from ever going idle.
-                inFeed("(function () { document.querySelectorAll('video').forEach(function (v) { v.pause(); }); return 'paused'; })()");
-                return;
-            }
+            AtomicBoolean shown = new AtomicBoolean();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                MainActivity home = feedActivity();
+                if (home != null && email.equals(home.shownEmailForTests())) {
+                    // Playing clips keep the screen redrawing, which stops Espresso from ever going idle.
+                    home.pauseClipsForTests();
+                    shown.set(true);
+                }
+            });
+            if (shown.get()) return;
             SystemClock.sleep(200);
         }
         fail("The home feed never showed " + email);
     }
 
     private static void signOutInFeed() {
-        inFeed("(function () { document.querySelector('[data-sign-out]').click(); return 'ok'; })()");
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            MainActivity home = feedActivity();
+            if (home != null) home.signOutForTests();
+        });
     }
 
     /** Opens the app from its icon. If nobody is signed in, waits until the captcha has arrived. */
