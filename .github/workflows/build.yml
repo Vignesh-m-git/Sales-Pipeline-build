@@ -43,7 +43,12 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: gradle
-      - run: ./gradlew test lint assembleRelease
+      - name: Test, check and build
+        shell: bash
+        run: ./gradlew --continue test lint assembleRelease assembleDebugAndroidTest 2>&1 | tee gradle.log
+      - name: Explain the failure
+        if: failure()
+        run: .github/scripts/explain-failure.sh gradle.log
       - run: mv app/build/outputs/apk/release/app-release.apk sales-pipeline.apk
       - name: Offer the APK for download
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -99,8 +104,11 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            ./gradlew connectedDebugAndroidTest -PauthApiUrl=http://10.0.2.2:8787/auth-api
+            bash -o pipefail -c "./gradlew connectedDebugAndroidTest -PauthApiUrl=http://10.0.2.2:8787/auth-api 2>&1 | tee gradle.log"
             .github/scripts/try-finished-apk.sh sales-pipeline.apk
+      - name: Explain the failure
+        if: failure()
+        run: .github/scripts/explain-failure.sh gradle.log
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
