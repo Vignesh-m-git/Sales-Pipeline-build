@@ -27,7 +27,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /** The Likes & Activity, Messages and Settings screens, built from the same design as the feed. */
 final class SideScreens {
@@ -211,8 +214,8 @@ final class SideScreens {
         return button;
     }
 
-    /** Friends & direct messages: search, who is active, and the conversations. */
-    static View messages(Context c, View.OnClickListener back) {
+    /** Messages: search, the friends who are online, and every friend. Tapping one opens their chat. */
+    static View messages(Context c, View.OnClickListener back, Consumer<ChatScreen.Friend> openChat) {
         LinearLayout body = column(c);
 
         LinearLayout search = new LinearLayout(c);
@@ -235,29 +238,29 @@ final class SideScreens {
         searchLp.setMargins(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 4));
         body.addView(search, searchLp);
 
+        List<ChatScreen.Friend> online = new ArrayList<>();
+        for (ChatScreen.Friend friend : ChatScreen.FRIENDS) if (friend.online) online.add(friend);
         body.addView(group(c, "Active now"));
         LinearLayout strip = new LinearLayout(c);
         strip.setPadding(dp(c, 16), 0, dp(c, 16), dp(c, 16));
-        String[][] people = {{"AR", "Arjun", "on"}, {"KS", "Kavya", "on"}, {"JT", "Jojo", "on"},
-                {"FN", "Fathima", "on"}, {"IS", "Imran", "off"}};
-        for (String[] person : people) {
-            strip.addView(activeMember(c, person[0], person[1], "on".equals(person[2])));
+        for (ChatScreen.Friend friend : online) {
+            strip.addView(activeMember(c, friend, () -> openChat.accept(friend)));
         }
         HorizontalScrollView strips = new HorizontalScrollView(c);
         strips.setHorizontalScrollBarEnabled(false);
         strips.addView(strip);
         body.addView(strips);
 
-        body.addView(group(c, "Messages"));
+        body.addView(group(c, "Friends"));
         LinearLayout list = card(c);
-        addConversation(c, list, "AR", "Arjun Rao", "Chai at the ghat tomorrow at 6?", "2m", true);
-        addConversation(c, list, "KS", "Kavya Shah", "Sent you a photo", "18m", true);
-        addConversation(c, list, "JT", "Jojo Thomas", "Send me the backwater clip, please", "1h", true);
-        addConversation(c, list, "LI", "Lakshmi Iyer", "Thank you, see you at the temple", "Yesterday", false);
-        addConversation(c, list, "SK", "Sneha Kulkarni", "You: haha yes!", "2d", false);
+        for (ChatScreen.Friend friend : ChatScreen.FRIENDS) {
+            View row = ChatScreen.listRow(c, friend, view -> openChat.accept(friend));
+            row.setTag((friend.name + " " + friend.preview()).toLowerCase(Locale.ROOT));
+            addRow(list, row);
+        }
         body.addView(list);
 
-        // The search box filters the conversations by name and by the start of the message.
+        // The search box filters the friends by name and by their last message.
         field.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -282,47 +285,84 @@ final class SideScreens {
         return page(c, "Messages", back, body);
     }
 
-    private static void addConversation(Context c, LinearLayout list, String initials, String name,
-                                        String preview, String time, boolean unread) {
-        View dot = unread ? unreadDot(c) : null;
-        LinearLayout row = activityRow(c, initials, name, "", preview, time, dot);
-        row.setTag((name + " " + preview).toLowerCase(Locale.ROOT));
-        Ui.ripple(row);
-        row.setOnClickListener(view -> {
-            if (dot != null) dot.setVisibility(View.GONE); // Opening a conversation marks it read.
-        });
-        addRow(list, row);
-    }
-
-    private static View activeMember(Context c, String initials, String name, boolean online) {
+    private static View activeMember(Context c, ChatScreen.Friend friend, Runnable open) {
         LinearLayout member = new LinearLayout(c);
         member.setOrientation(LinearLayout.VERTICAL);
         member.setGravity(Gravity.CENTER_HORIZONTAL);
         member.setPadding(dp(c, 2), dp(c, 4), dp(c, 2), 0);
-
-        FrameLayout picture = new FrameLayout(c);
-        picture.addView(Ui.avatar(c, initials, 0, 58, false), new FrameLayout.LayoutParams(dp(c, 58), dp(c, 58)));
-        if (online) {
-            View dot = new View(c);
-            dot.setBackground(Ui.oval(ORANGE));
-            FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dp(c, 12), dp(c, 12), Gravity.BOTTOM | Gravity.END);
-            picture.addView(dot, dotLp);
-        }
-        member.addView(picture, new LinearLayout.LayoutParams(dp(c, 58), dp(c, 58)));
-
-        TextView label = Ui.text(c, name, 12, NAVY, R.font.dm_sans_semibold);
+        Ui.ripple(member);
+        member.addView(ChatScreen.picture(c, friend, 58), new LinearLayout.LayoutParams(dp(c, 58), dp(c, 58)));
+        TextView label = Ui.text(c, friend.firstName(), 12, NAVY, R.font.dm_sans_semibold);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(WRAP, WRAP);
         labelLp.setMargins(0, dp(c, 6), 0, 0);
         member.addView(label, labelLp);
-
+        member.setOnClickListener(view -> open.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 64), WRAP);
         lp.setMarginEnd(dp(c, 8));
         member.setLayoutParams(lp);
         return member;
     }
 
-    /** Settings: the account that is signed in, and Sign out. */
-    static View settings(Context c, String email, Runnable signOut) {
+    /** Profile: the signed-in account, its counts, and the Settings entry. */
+    static View profile(Context c, String email, View.OnClickListener openSettings) {
+        LinearLayout body = column(c);
+
+        LinearLayout head = new LinearLayout(c);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setGravity(Gravity.CENTER_HORIZONTAL);
+        head.setBackgroundColor(CARD);
+        head.setPadding(dp(c, 16), dp(c, 22), dp(c, 16), dp(c, 18));
+        String initial = email == null || email.isEmpty() ? "?" : email.substring(0, 1).toUpperCase(Locale.ROOT);
+        head.addView(Ui.avatar(c, initial, 0, 84, true), new LinearLayout.LayoutParams(dp(c, 84), dp(c, 84)));
+        TextView name = Ui.text(c, displayName(email), 18, NAVY, R.font.dm_sans_bold);
+        name.setPadding(0, dp(c, 12), 0, 0);
+        head.addView(name);
+        TextView address = Ui.text(c, email == null ? "" : email, 13, MUTED, R.font.dm_sans_regular);
+        address.setTag("profile-email");
+        head.addView(address);
+
+        LinearLayout counts = new LinearLayout(c);
+        counts.setPadding(0, dp(c, 16), 0, 0);
+        counts.addView(stat(c, "4", "Posts"), weighted(c));
+        counts.addView(stat(c, "128", "Followers"), weighted(c));
+        counts.addView(stat(c, "96", "Following"), weighted(c));
+        head.addView(counts, new LinearLayout.LayoutParams(MATCH, WRAP));
+        body.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        body.addView(group(c, "Account"));
+        LinearLayout card = card(c);
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
+        Ui.ripple(row);
+        row.addView(Ui.icon(c, R.drawable.ic_settings, NAVY, 22), new LinearLayout.LayoutParams(dp(c, 22), dp(c, 22)));
+        TextView label = Ui.text(c, "Settings", 15, NAVY, R.font.dm_sans_semibold);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        labelLp.setMarginStart(dp(c, 12));
+        row.addView(label, labelLp);
+        row.addView(Ui.icon(c, R.drawable.ic_chevron, MUTED, 20), new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
+        row.setOnClickListener(openSettings);
+        addRow(card, row);
+        body.addView(card);
+
+        return page(c, "Profile", null, body);
+    }
+
+    /** "meenakshi.draws@example.com" becomes "Meenakshi Draws". */
+    static String displayName(String email) {
+        if (email == null || email.isEmpty()) return "Your profile";
+        String local = email.contains("@") ? email.substring(0, email.indexOf('@')) : email;
+        StringBuilder name = new StringBuilder();
+        for (String word : local.split("[._\\-]+")) {
+            if (word.isEmpty()) continue;
+            if (name.length() > 0) name.append(' ');
+            name.append(word.substring(0, 1).toUpperCase(Locale.ROOT)).append(word.substring(1));
+        }
+        return name.length() == 0 ? email : name.toString();
+    }
+
+    /** Settings: the account that is signed in, and Sign out. Reached from Profile. */
+    static View settings(Context c, String email, View.OnClickListener back, Runnable signOut) {
         LinearLayout body = column(c);
         body.addView(group(c, "Account"));
 
@@ -354,6 +394,6 @@ final class SideScreens {
         outLp.setMargins(dp(c, 16), dp(c, 20), dp(c, 16), 0);
         body.addView(out, outLp);
 
-        return page(c, "Settings", null, body);
+        return page(c, "Settings", back, body);
     }
 }

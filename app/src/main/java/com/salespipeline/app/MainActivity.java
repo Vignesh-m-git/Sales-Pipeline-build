@@ -9,9 +9,6 @@ import static com.salespipeline.app.Ui.WRAP;
 import static com.salespipeline.app.Ui.dp;
 
 import android.os.Bundle;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -26,12 +23,13 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.ViewModelProvider;
 
 /**
- * The home feed after signing in, with its header, the Likes, Messages and Settings screens and
- * the bottom bar. Anyone who isn't signed in is sent to AuthActivity.
+ * The home feed after signing in, with its header, the bottom bar and the screens behind it: Likes
+ * & Activity, Messages with its chats, Profile and Settings. Anyone who isn't signed in is sent to
+ * AuthActivity.
  */
 public final class MainActivity extends AppCompatActivity {
 
-    private enum Screen { HOME, NOTIFICATIONS, MESSAGES, SETTINGS }
+    private enum Screen { HOME, NOTIFICATIONS, MESSAGES, CHAT, PROFILE, SETTINGS }
 
     /** A tab of the bottom bar: its icon, its label and the dot shown under the active tab. */
     private static final class Tab {
@@ -39,12 +37,14 @@ public final class MainActivity extends AppCompatActivity {
         final ImageView icon;
         final TextView label;
         final View dot;
+        final int iconRes;
 
-        Tab(LinearLayout view, ImageView icon, TextView label, View dot) {
+        Tab(LinearLayout view, ImageView icon, TextView label, View dot, int iconRes) {
             this.view = view;
             this.icon = icon;
             this.label = label;
             this.dot = dot;
+            this.iconRes = iconRes;
         }
     }
 
@@ -52,11 +52,15 @@ public final class MainActivity extends AppCompatActivity {
     private HomeFeed home;
     private Screen screen = Screen.HOME;
     private View header;
+    private TextView unreadPill;
     private View homeView;
     private View notificationsView;
-    private View messagesView;
+    private FrameLayout messagesSlot;
+    private FrameLayout chatSlot;
+    private View profileView;
     private View settingsView;
     private Tab homeTab;
+    private Tab profileTab;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -71,8 +75,10 @@ public final class MainActivity extends AppCompatActivity {
         home = new HomeFeed(this);
         homeView = home.view();
         notificationsView = SideScreens.notifications(this, view -> show(Screen.HOME));
-        messagesView = SideScreens.messages(this, view -> show(Screen.HOME));
-        settingsView = SideScreens.settings(this, model.email(), this::signOut);
+        messagesSlot = new FrameLayout(this);
+        chatSlot = new FrameLayout(this);
+        profileView = SideScreens.profile(this, model.email(), view -> show(Screen.SETTINGS));
+        settingsView = SideScreens.settings(this, model.email(), view -> show(Screen.PROFILE), this::signOut);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -83,7 +89,9 @@ public final class MainActivity extends AppCompatActivity {
         FrameLayout content = new FrameLayout(this);
         content.addView(homeView, new FrameLayout.LayoutParams(MATCH, MATCH));
         content.addView(notificationsView, new FrameLayout.LayoutParams(MATCH, MATCH));
-        content.addView(messagesView, new FrameLayout.LayoutParams(MATCH, MATCH));
+        content.addView(messagesSlot, new FrameLayout.LayoutParams(MATCH, MATCH));
+        content.addView(chatSlot, new FrameLayout.LayoutParams(MATCH, MATCH));
+        content.addView(profileView, new FrameLayout.LayoutParams(MATCH, MATCH));
         content.addView(settingsView, new FrameLayout.LayoutParams(MATCH, MATCH));
         root.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
@@ -95,8 +103,12 @@ public final class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (screen != Screen.HOME) {
-                    show(Screen.HOME); // Back from another screen returns to the feed.
+                if (screen == Screen.CHAT) {
+                    show(Screen.MESSAGES);
+                } else if (screen == Screen.SETTINGS) {
+                    show(Screen.PROFILE);
+                } else if (screen != Screen.HOME) {
+                    show(Screen.HOME); // Back from another tab returns to the feed.
                 } else {
                     setEnabled(false);
                     getOnBackPressedDispatcher().onBackPressed();
@@ -130,14 +142,33 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void show(Screen next) {
+        if (next == Screen.MESSAGES) renderMessages(); // Re-read, so unread marks and last lines are current.
         screen = next;
         homeView.setVisibility(next == Screen.HOME ? View.VISIBLE : View.GONE);
         notificationsView.setVisibility(next == Screen.NOTIFICATIONS ? View.VISIBLE : View.GONE);
-        messagesView.setVisibility(next == Screen.MESSAGES ? View.VISIBLE : View.GONE);
+        messagesSlot.setVisibility(next == Screen.MESSAGES ? View.VISIBLE : View.GONE);
+        chatSlot.setVisibility(next == Screen.CHAT ? View.VISIBLE : View.GONE);
+        profileView.setVisibility(next == Screen.PROFILE ? View.VISIBLE : View.GONE);
         settingsView.setVisibility(next == Screen.SETTINGS ? View.VISIBLE : View.GONE);
         header.setVisibility(next == Screen.HOME ? View.VISIBLE : View.GONE);
         if (home != null) home.setActive(next == Screen.HOME);
-        paintHomeTab(next == Screen.HOME);
+        int unread = ChatScreen.unreadTotal();
+        unreadPill.setText(String.valueOf(unread));
+        unreadPill.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
+        paintTabs();
+    }
+
+    private void renderMessages() {
+        messagesSlot.removeAllViews();
+        messagesSlot.addView(SideScreens.messages(this, view -> show(Screen.HOME), this::openChat),
+                new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+
+    private void openChat(ChatScreen.Friend friend) {
+        chatSlot.removeAllViews();
+        chatSlot.addView(ChatScreen.open(this, friend, view -> show(Screen.MESSAGES)),
+                new FrameLayout.LayoutParams(MATCH, MATCH));
+        show(Screen.CHAT);
     }
 
     private void signOut() {
@@ -149,13 +180,22 @@ public final class MainActivity extends AppCompatActivity {
         finish();
     }
 
-    private void paintHomeTab(boolean active) {
-        Ui.setIcon(homeTab.icon, active ? R.drawable.ic_house_filled : R.drawable.ic_house, active ? ORANGE : NAVY);
-        homeTab.label.setTextColor(active ? ORANGE : NAVY);
-        homeTab.dot.setVisibility(active ? View.VISIBLE : View.GONE);
+    /** The active tab is orange with a dot under it. Profile stays active while Settings is open. */
+    private void paintTabs() {
+        boolean onHome = screen == Screen.HOME;
+        boolean onProfile = screen == Screen.PROFILE || screen == Screen.SETTINGS;
+        paint(homeTab, onHome);
+        paint(profileTab, onProfile);
     }
 
-    /** The header: the likes button, the Aura-X wordmark and the messages button. */
+    private void paint(Tab tab, boolean active) {
+        Ui.setIcon(tab.icon, active && tab.iconRes == R.drawable.ic_house ? R.drawable.ic_house_filled : tab.iconRes,
+                active ? ORANGE : NAVY);
+        tab.label.setTextColor(active ? ORANGE : NAVY);
+        tab.dot.setVisibility(active ? View.VISIBLE : View.GONE);
+    }
+
+    /** The header: the likes button, the Aura-X logo as on the sign-in page, and the messages button. */
     private View buildHeader() {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -172,20 +212,20 @@ public final class MainActivity extends AppCompatActivity {
         likes.addView(likesDot, dotLp);
         bar.addView(likes, new FrameLayout.LayoutParams(dp(this, 44), dp(this, 44), Gravity.START | Gravity.CENTER_VERTICAL));
 
-        SpannableStringBuilder word = new SpannableStringBuilder("Aura-X");
-        word.setSpan(new ForegroundColorSpan(ORANGE), 4, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextView wordmark = Ui.text(this, word, 22, NAVY, R.font.outfit_bold);
-        wordmark.setLetterSpacing(-0.02f);
-        bar.addView(wordmark, new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER));
+        // The same logo drawable as the sign-in page, at header size.
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.logo);
+        logo.setContentDescription(getString(R.string.app_name));
+        bar.addView(logo, new FrameLayout.LayoutParams(dp(this, 105), dp(this, 26), Gravity.CENTER));
 
         FrameLayout messages = Ui.iconButton(this, R.drawable.ic_send, NAVY, view -> show(Screen.MESSAGES));
-        TextView unread = Ui.text(this, "3", 11, 0xFFFFFFFF, R.font.dm_sans_bold);
-        unread.setGravity(Gravity.CENTER);
-        unread.setPadding(dp(this, 6), 0, dp(this, 6), 0);
-        unread.setBackground(Ui.rounded(ORANGE, dp(this, 10)));
+        unreadPill = Ui.text(this, "0", 11, 0xFFFFFFFF, R.font.dm_sans_bold);
+        unreadPill.setGravity(Gravity.CENTER);
+        unreadPill.setPadding(dp(this, 6), 0, dp(this, 6), 0);
+        unreadPill.setBackground(Ui.rounded(ORANGE, dp(this, 10)));
         FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(WRAP, dp(this, 20), Gravity.TOP | Gravity.END);
         pillLp.setMargins(0, dp(this, 3), 0, 0);
-        messages.addView(unread, pillLp);
+        messages.addView(unreadPill, pillLp);
         bar.addView(messages, new FrameLayout.LayoutParams(dp(this, 44), dp(this, 44), Gravity.END | Gravity.CENTER_VERTICAL));
 
         column.addView(bar, new LinearLayout.LayoutParams(MATCH, dp(this, 56)));
@@ -193,7 +233,7 @@ public final class MainActivity extends AppCompatActivity {
         return column;
     }
 
-    /** The bottom bar: six tabs of equal width, in the order of the design. */
+    /** The bottom bar: five tabs of equal width, in this order: Home, Fun, New Post, Profile, Business. */
     private View buildTabBar() {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -203,15 +243,15 @@ public final class MainActivity extends AppCompatActivity {
         bar.setBackgroundColor(CARD);
         bar.setGravity(Gravity.CENTER);
 
-        bar.addView(tab(R.drawable.ic_settings, "Settings", NAVY, false, view -> show(Screen.SETTINGS)).view, tabWidth());
-        homeTab = tab(R.drawable.ic_house, "Home", NAVY, true, view -> show(Screen.HOME));
+        homeTab = tab(R.drawable.ic_house, "Home", true, view -> show(Screen.HOME));
         bar.addView(homeTab.view, tabWidth());
+        bar.addView(tab(R.drawable.ic_clapperboard, "Fun", false, view -> comingSoon("Fun")).view, tabWidth());
         bar.addView(newPostTab(), tabWidth());
-        bar.addView(tab(R.drawable.ic_clapperboard, "Reels", NAVY, false, view -> comingSoon("Reels")).view, tabWidth());
-        bar.addView(tab(R.drawable.ic_user, "Profile", NAVY, false, view -> comingSoon("Profile")).view, tabWidth());
-        bar.addView(tab(R.drawable.ic_briefcase, "Business", NAVY, false, view -> comingSoon("Business")).view, tabWidth());
+        profileTab = tab(R.drawable.ic_user, "Profile", false, view -> show(Screen.PROFILE));
+        bar.addView(profileTab.view, tabWidth());
+        bar.addView(tab(R.drawable.ic_briefcase, "Business", false, view -> comingSoon("Business")).view, tabWidth());
 
-        column.addView(bar, new LinearLayout.LayoutParams(MATCH, dp(this, 71)));
+        column.addView(bar, new LinearLayout.LayoutParams(MATCH, dp(this, 72)));
         return column;
     }
 
@@ -219,15 +259,14 @@ public final class MainActivity extends AppCompatActivity {
         return new LinearLayout.LayoutParams(0, MATCH, 1f);
     }
 
-    private Tab tab(int iconRes, String label, int color, boolean withDot, View.OnClickListener onClick) {
+    private Tab tab(int iconRes, String label, boolean withDot, View.OnClickListener onClick) {
         LinearLayout tab = new LinearLayout(this);
         tab.setOrientation(LinearLayout.VERTICAL);
         tab.setGravity(Gravity.CENTER);
-        tab.setPadding(0, dp(this, 10), 0, dp(this, 6));
         Ui.ripple(tab);
-        ImageView icon = Ui.icon(this, iconRes, color, 22);
+        ImageView icon = Ui.icon(this, iconRes, NAVY, 22);
         tab.addView(icon, new LinearLayout.LayoutParams(dp(this, 22), dp(this, 22)));
-        TextView text = Ui.text(this, label, 10, color, R.font.dm_sans_semibold);
+        TextView text = Ui.text(this, label, 10, NAVY, R.font.dm_sans_semibold);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(WRAP, WRAP);
         textLp.setMargins(0, dp(this, 4), 0, 0);
         tab.addView(text, textLp);
@@ -238,21 +277,24 @@ public final class MainActivity extends AppCompatActivity {
         dotLp.setMargins(0, dp(this, 3), 0, 0);
         tab.addView(dot, dotLp);
         tab.setOnClickListener(onClick);
-        return new Tab(tab, icon, text, dot);
+        return new Tab(tab, icon, text, dot, iconRes);
     }
 
-    /** The New Post tab: a solid orange square with a white plus, as in the design. */
+    /** The New Post tab: a slightly larger orange circle with a white plus. */
     private View newPostTab() {
         LinearLayout tab = new LinearLayout(this);
         tab.setOrientation(LinearLayout.VERTICAL);
         tab.setGravity(Gravity.CENTER);
-        tab.setPadding(0, dp(this, 10), 0, dp(this, 6));
         Ui.ripple(tab);
-        FrameLayout square = new FrameLayout(this);
-        square.setBackground(Ui.rounded(ORANGE, dp(this, 10)));
-        square.addView(Ui.icon(this, R.drawable.ic_plus, 0xFFFFFFFF, 20),
-                new FrameLayout.LayoutParams(dp(this, 20), dp(this, 20), Gravity.CENTER));
-        tab.addView(square, new LinearLayout.LayoutParams(dp(this, 44), dp(this, 36)));
+        FrameLayout circle = new FrameLayout(this);
+        circle.setBackground(Ui.oval(ORANGE));
+        circle.addView(Ui.icon(this, R.drawable.ic_plus, 0xFFFFFFFF, 24),
+                new FrameLayout.LayoutParams(dp(this, 24), dp(this, 24), Gravity.CENTER));
+        tab.addView(circle, new LinearLayout.LayoutParams(dp(this, 48), dp(this, 48)));
+        TextView text = Ui.text(this, "New Post", 10, NAVY, R.font.dm_sans_semibold);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        textLp.setMargins(0, dp(this, 2), 0, 0);
+        tab.addView(text, textLp);
         tab.setOnClickListener(view -> Toast.makeText(this, "Posting comes next", Toast.LENGTH_SHORT).show());
         return tab;
     }

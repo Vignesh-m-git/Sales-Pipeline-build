@@ -24,8 +24,9 @@ import android.widget.ImageView;
 import java.io.IOException;
 
 /**
- * One 4:5 video card. The clip plays muted while the card is on screen, with a play button, a mute
- * button and a thin orange progress bar. The player exists only while the clip should play.
+ * One 4:5 video card. The clip plays muted while the card is on screen. A tap on the video pauses or
+ * resumes it, with no button on screen, and a small mute button and a thin orange progress bar remain.
+ * The player exists only while the clip should play.
  */
 final class ClipPlayer {
 
@@ -35,7 +36,6 @@ final class ClipPlayer {
     private final AspectFrame frame;
     private final View progressTrack;
     private final View progressFill;
-    private final ImageView playIcon;
     private final ImageView muteIcon;
 
     private Surface surface;
@@ -100,13 +100,7 @@ final class ClipPlayer {
                 new int[]{0x000F294A, 0x8C0F294A}));
         frame.addView(shade, new FrameLayout.LayoutParams(MATCH, dp(context, 180), Gravity.BOTTOM));
 
-        // The play button: a white disc with a navy triangle, shown while the clip is still.
-        FrameLayout playButton = new FrameLayout(context);
-        playButton.setBackground(Ui.oval(0xF0FFFFFF));
-        playIcon = Ui.icon(context, R.drawable.ic_play, NAVY, 26);
-        playButton.addView(playIcon, new FrameLayout.LayoutParams(dp(context, 26), dp(context, 26), Gravity.CENTER));
-        frame.addView(playButton, new FrameLayout.LayoutParams(dp(context, 64), dp(context, 64), Gravity.CENTER));
-        playButton.setOnClickListener(view -> togglePlay());
+        // Touch controls only: a tap anywhere on the video toggles playback.
         frame.setOnClickListener(view -> togglePlay());
 
         // The mute button, bottom right.
@@ -198,7 +192,6 @@ final class ClipPlayer {
     }
 
     private void refresh() {
-        playIcon.setVisibility(playing() ? View.GONE : View.VISIBLE);
         if (playing()) {
             handler.removeCallbacks(ticker);
             handler.post(ticker);

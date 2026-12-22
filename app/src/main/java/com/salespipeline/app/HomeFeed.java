@@ -10,6 +10,7 @@ import static com.salespipeline.app.Ui.NAVY;
 import static com.salespipeline.app.Ui.WRAP;
 import static com.salespipeline.app.Ui.dp;
 
+import android.app.Dialog;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -21,6 +22,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -87,11 +89,48 @@ final class HomeFeed {
                     "imran.s", "Pink thread, great pick!",
                     "KS", 0, false, R.raw.clip_ahmedabad_roofs, 560, 21, 9));
 
+    /**
+     * A friend's Daily Highlight: a 30-second clip that stays up for 24 hours and then drops out of
+     * the row by itself. Views, likes and comments are the friend's totals so far.
+     */
+    private static final class Highlight {
+        static final long LIFETIME_MS = 24L * 60 * 60 * 1000;
+
+        final String name, initials;
+        final int photo, clip, views, comments;
+        final long postedAt;
+        int likes;
+
+        Highlight(String name, String initials, int photo, int clip, int hoursAgo,
+                  int views, int likes, int comments, long now) {
+            this.name = name;
+            this.initials = initials;
+            this.photo = photo;
+            this.clip = clip;
+            this.views = views;
+            this.likes = likes;
+            this.comments = comments;
+            this.postedAt = now - hoursAgo * 3600_000L;
+        }
+
+        boolean live(long now) {
+            return now - postedAt < LIFETIME_MS;
+        }
+
+        String age(long now) {
+            long hours = Math.max(0, (now - postedAt) / 3600_000L);
+            long left = Math.max(0, (postedAt + LIFETIME_MS - now) / 3600_000L);
+            return hours + "h ago · " + left + "h left";
+        }
+    }
+
     private final MainActivity host;
     private final ScrollView scroll;
     private final LinearLayout column;
+    private final LinearLayout highlightRow;
     private final View welcome;
     private final List<ClipPlayer> clips = new ArrayList<>();
+    private final List<Highlight> highlights;
     private boolean active;
 
     HomeFeed(MainActivity host) {
@@ -99,6 +138,26 @@ final class HomeFeed {
         column = new LinearLayout(host);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(0, 0, 0, dp(host, 16));
+
+        // The Daily Highlights row sits at the very top, above the welcome pill.
+        highlights = seedHighlights(System.currentTimeMillis());
+        highlightRow = new LinearLayout(host);
+        highlightRow.setOrientation(LinearLayout.HORIZONTAL);
+        highlightRow.setPadding(dp(host, 10), dp(host, 4), dp(host, 10), dp(host, 12));
+        HorizontalScrollView strip = new HorizontalScrollView(host);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.addView(highlightRow);
+
+        LinearLayout block = new LinearLayout(host);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setBackgroundColor(CARD);
+        TextView heading = Ui.text(host, "Daily Highlights", 13, NAVY, R.font.dm_sans_bold);
+        heading.setPadding(dp(host, 16), dp(host, 12), dp(host, 16), dp(host, 4));
+        block.addView(heading);
+        block.addView(strip, new LinearLayout.LayoutParams(MATCH, WRAP));
+        block.addView(SideScreens.divider(host), new LinearLayout.LayoutParams(MATCH, dp(host, 1)));
+        column.addView(block, new LinearLayout.LayoutParams(MATCH, WRAP));
+        buildHighlights();
 
         welcome = welcomeStrip();
         LinearLayout.LayoutParams welcomeLp = new LinearLayout.LayoutParams(MATCH, WRAP);
@@ -125,6 +184,7 @@ final class HomeFeed {
     /** Clips play only while the feed is on screen. */
     void setActive(boolean on) {
         active = on;
+        if (on) buildHighlights(); // Highlights past their 24 hours drop out here.
         refreshPlayback();
     }
 
@@ -150,6 +210,160 @@ final class HomeFeed {
         Rect shown = new Rect();
         if (!view.getGlobalVisibleRect(shown) || view.getHeight() == 0) return 0f;
         return shown.height() / (float) view.getHeight();
+    }
+
+    private static List<Highlight> seedHighlights(long now) {
+        return Arrays.asList(
+                new Highlight("Meenakshi Raman", "MR", R.drawable.avatar_meenakshi, R.raw.clip_morning_kolam, 3, 412, 96, 14, now),
+                new Highlight("Arjun Rao", "AR", 0, R.raw.clip_chai_ghat, 9, 230, 58, 9, now),
+                new Highlight("Jojo Thomas", "JT", 0, R.raw.clip_backwater, 20, 655, 140, 31, now),
+                // Posted 26 hours ago, so it is already gone from the row.
+                new Highlight("Kavya Shah", "KS", 0, R.raw.clip_ahmedabad_roofs, 26, 300, 44, 6, now));
+    }
+
+    /** Rebuilds the row: the add square first, then the friends' highlights that are still live. */
+    private void buildHighlights() {
+        highlightRow.removeAllViews();
+        highlightRow.addView(addHighlightTile(), new LinearLayout.LayoutParams(dp(host, 74), WRAP));
+        long now = System.currentTimeMillis();
+        for (Highlight highlight : highlights) {
+            if (highlight.live(now)) {
+                highlightRow.addView(highlightTile(highlight), new LinearLayout.LayoutParams(dp(host, 74), WRAP));
+            }
+        }
+    }
+
+    private LinearLayout tileBox() {
+        LinearLayout tile = new LinearLayout(host);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        tile.setPadding(dp(host, 4), dp(host, 4), dp(host, 4), dp(host, 4));
+        Ui.ripple(tile);
+        return tile;
+    }
+
+    private View addHighlightTile() {
+        LinearLayout tile = tileBox();
+        FrameLayout square = new FrameLayout(host);
+        square.setBackground(Ui.bordered(host, CARD, LINE, dp(host, 18)));
+        square.addView(Ui.icon(host, R.drawable.ic_plus, ORANGE, 24),
+                new FrameLayout.LayoutParams(dp(host, 24), dp(host, 24), Gravity.CENTER));
+        tile.addView(square, new LinearLayout.LayoutParams(dp(host, 64), dp(host, 64)));
+        TextView label = Ui.text(host, "Add", 12, NAVY, R.font.dm_sans_semibold);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        labelLp.setMargins(0, dp(host, 6), 0, 0);
+        tile.addView(label, labelLp);
+        tile.setOnClickListener(view -> Toast.makeText(host, "Adding a highlight comes next", Toast.LENGTH_SHORT).show());
+        return tile;
+    }
+
+    private View highlightTile(Highlight highlight) {
+        LinearLayout tile = tileBox();
+        tile.addView(Ui.avatar(host, highlight.initials, highlight.photo, 64, true),
+                new LinearLayout.LayoutParams(dp(host, 64), dp(host, 64)));
+        String first = highlight.name.split(" ")[0];
+        TextView label = Ui.text(host, first, 12, NAVY, R.font.dm_sans_semibold);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        labelLp.setMargins(0, dp(host, 6), 0, 0);
+        tile.addView(label, labelLp);
+        tile.setOnClickListener(view -> openHighlight(highlight));
+        return tile;
+    }
+
+    /** Plays one highlight full screen, with its views, likes and comments under the clip. */
+    private void openHighlight(Highlight highlight) {
+        boolean wasActive = active;
+        setActive(false); // The feed stops while a highlight is open.
+
+        Dialog dialog = new Dialog(host, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        int white = 0xFFFFFFFF;
+        int soft = 0xB3FFFFFF;
+
+        LinearLayout page = new LinearLayout(host);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(0xFF0B1B31);
+        page.setPadding(0, dp(host, 40), 0, dp(host, 24));
+
+        LinearLayout top = new LinearLayout(host);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(host, 14), 0, dp(host, 6), dp(host, 12));
+        top.addView(Ui.avatar(host, highlight.initials, highlight.photo, 36, true),
+                new LinearLayout.LayoutParams(dp(host, 36), dp(host, 36)));
+        LinearLayout who = new LinearLayout(host);
+        who.setOrientation(LinearLayout.VERTICAL);
+        who.addView(Ui.text(host, highlight.name, 15, white, R.font.dm_sans_bold));
+        who.addView(Ui.text(host, highlight.age(System.currentTimeMillis()), 12, soft, R.font.dm_sans_regular));
+        LinearLayout.LayoutParams whoLp = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        whoLp.setMarginStart(dp(host, 10));
+        top.addView(who, whoLp);
+        top.addView(Ui.iconButton(host, R.drawable.ic_close, white, view -> dialog.dismiss()),
+                new LinearLayout.LayoutParams(dp(host, 44), dp(host, 44)));
+        page.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        ClipPlayer clip = new ClipPlayer(host, highlight.clip);
+        LinearLayout.LayoutParams frameLp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        frameLp.setMargins(dp(host, 14), 0, dp(host, 14), 0);
+        page.addView(clip.frame(), frameLp);
+
+        LinearLayout stats = new LinearLayout(host);
+        stats.setGravity(Gravity.CENTER);
+        stats.setBackground(Ui.rounded(0x1FFFFFFF, dp(host, 14)));
+        stats.setPadding(dp(host, 8), dp(host, 12), dp(host, 8), dp(host, 12));
+        LinearLayout.LayoutParams statsLp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        statsLp.setMargins(dp(host, 14), dp(host, 14), dp(host, 14), 0);
+
+        stats.addView(statCell(formatCount(highlight.views), "Views", R.drawable.ic_eye, white));
+        final int[] likes = {highlight.likes};
+        final boolean[] liked = {false};
+        LinearLayout likeCell = statCell(formatCount(likes[0]), "Likes", R.drawable.ic_heart, white);
+        likeCell.setOnClickListener(view -> {
+            liked[0] = !liked[0];
+            likes[0] += liked[0] ? 1 : -1;
+            ImageView icon = (ImageView) likeCell.getChildAt(0);
+            TextView count = likeCell.findViewWithTag("count");
+            Ui.setIcon(icon, liked[0] ? R.drawable.ic_heart_filled : R.drawable.ic_heart, liked[0] ? ORANGE : white);
+            count.setText(formatCount(likes[0]));
+            count.setTextColor(liked[0] ? ORANGE : white);
+        });
+        stats.addView(likeCell);
+        stats.addView(statCell(formatCount(highlight.comments), "Comments", R.drawable.ic_comment, white));
+        page.addView(stats, statsLp);
+
+        TextView note = Ui.text(host, "Shared with friends for 24 hours, then removed", 12, soft, R.font.dm_sans_regular);
+        note.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        noteLp.setMargins(0, dp(host, 14), 0, 0);
+        page.addView(note, noteLp);
+
+        dialog.setContentView(page);
+        dialog.setOnDismissListener(gone -> {
+            clip.setWanted(false);
+            setActive(wasActive);
+        });
+        clip.setWanted(true);
+        dialog.show();
+    }
+
+    /** One figure under the clip: an icon, then the count above its label. The count is tagged for updates. */
+    private LinearLayout statCell(String count, String label, int iconRes, int color) {
+        LinearLayout cell = new LinearLayout(host);
+        cell.setGravity(Gravity.CENTER_VERTICAL);
+        cell.setPadding(dp(host, 8), 0, dp(host, 8), 0);
+        Ui.ripple(cell);
+        cell.addView(Ui.icon(host, iconRes, color, 20), new LinearLayout.LayoutParams(dp(host, 20), dp(host, 20)));
+        LinearLayout text = new LinearLayout(host);
+        text.setOrientation(LinearLayout.VERTICAL);
+        TextView value = Ui.text(host, count, 15, color, R.font.dm_sans_bold);
+        value.setTag("count");
+        text.addView(value);
+        text.addView(Ui.text(host, label, 11, 0xB3FFFFFF, R.font.dm_sans_regular));
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        textLp.setMarginStart(dp(host, 6));
+        cell.addView(text, textLp);
+        cell.setLayoutParams(new LinearLayout.LayoutParams(0, WRAP, 1f));
+        return cell;
     }
 
     private View welcomeStrip() {
