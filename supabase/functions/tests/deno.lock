@@ -1,0 +1,16 @@
+{
+  "version": "5",
+  "specifiers": {
+    "npm:@electric-sql/pglite@0.6.3": "0.6.3"
+  },
+  "npm": {
+    "@electric-sql/pglite@0.6.3": {
+      "integrity": "sha512-iTCYXXUbH81ZxLZ2A79/pOSpVfPlP2lzxmWSCKTfvI6C6MoXuouHPl/PJwSPbvdq9YzJX+Vqp0SmsmykrUAYOQ=="
+    }
+  },
+  "workspace": {
+    "dependencies": [
+      "npm:@electric-sql/pglite@0.6.3"
+    ]
+  }
+}
