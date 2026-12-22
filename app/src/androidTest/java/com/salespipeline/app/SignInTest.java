@@ -295,7 +295,7 @@ public class SignInTest {
     }
 
     /** Runs a script in the home feed and returns what it gives back, as JSON text. */
-    private static String inFeed(String script) throws InterruptedException {
+    private static String inFeed(String script) {
         AtomicReference<String> value = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
@@ -309,11 +309,15 @@ public class SignInTest {
                 done.countDown();
             });
         });
-        done.await(10, TimeUnit.SECONDS);
+        try {
+            done.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         return value.get();
     }
 
-    private static void waitForFeedEmail(String email) throws InterruptedException {
+    private static void waitForFeedEmail(String email) {
         String expected = "\"" + email + "\"";
         for (int i = 0; i < 50; i++) {
             if (expected.equals(inFeed("document.getElementById('account-email').textContent"))) return;
@@ -322,7 +326,7 @@ public class SignInTest {
         fail("The home feed never showed " + email);
     }
 
-    private static void signOutInFeed() throws InterruptedException {
+    private static void signOutInFeed() {
         inFeed("(function () { document.querySelector('[data-sign-out]').click(); return 'ok'; })()");
     }
 
