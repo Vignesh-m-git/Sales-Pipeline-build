@@ -30,6 +30,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.hamcrest.Description;
@@ -43,6 +44,9 @@ import org.junit.runner.RunWith;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -229,9 +233,10 @@ public class SignInTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = 30) // The Android 8 emulator stays connected, whatever is switched off.
     public void pictureCanBeLoadedAfterReconnecting() {
-        setOnline(false);
         try {
+            setOnline(false);
             ActivityScenario.launch(MainActivity.class);
             waitFor(withId(R.id.captcha_unavailable), isDisplayed());
             waitFor(withId(R.id.message), withText(R.string.offline));
@@ -310,7 +315,7 @@ public class SignInTest {
     }
 
     /** Switches the phone's own connections, then waits until the server can or can't be reached. */
-    private void setOnline(boolean online) {
+    private static void setOnline(boolean online) {
         for (String connection : new String[] {"wifi", "data"}) {
             InstrumentationRegistry.getInstrumentation().getUiAutomation()
                     .executeShellCommand("svc " + connection + (online ? " enable" : " disable"));
@@ -322,11 +327,12 @@ public class SignInTest {
         }
     }
 
-    private boolean canReachServer() {
-        try {
-            api.captcha();
+    private static boolean canReachServer() {
+        URI server = URI.create(BuildConfig.AUTH_API_URL);
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(server.getHost(), server.getPort()), 1000);
             return true;
-        } catch (AuthException e) {
+        } catch (IOException e) {
             return false;
         }
     }
@@ -336,9 +342,14 @@ public class SignInTest {
         long giveUpAt = SystemClock.uptimeMillis() + PATIENCE_MS;
         while (true) {
             try {
-                onView(view).check(matches(condition));
+                onView(view)
+                        .withFailureHandler((error, matcher) -> {
+                            // The usual handler also saves a picture, every time.
+                            throw new AssertionError(error.getMessage(), error);
+                        })
+                        .check(matches(condition));
                 return;
-            } catch (RuntimeException | AssertionError e) {
+            } catch (AssertionError e) {
                 if (SystemClock.uptimeMillis() > giveUpAt) throw e;
                 SystemClock.sleep(100);
             }

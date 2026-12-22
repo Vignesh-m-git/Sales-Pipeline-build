@@ -140,7 +140,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          list=$(find . -name '*.png' | sort | while read -r file; do
+          list=$(find . -name '*.png' ! -name 'view-op-error*' | sort | while read -r file; do
             sha=$(base64 -w0 "$file" | jq -Rs '{content: ., encoding: "base64"}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
             printf '%s %s%%0A' "$sha" "$file"
           done)
