@@ -320,7 +320,11 @@ public class SignInTest {
     private static void waitForFeedEmail(String email) {
         String expected = "\"" + email + "\"";
         for (int i = 0; i < 50; i++) {
-            if (expected.equals(inFeed("document.getElementById('account-email').textContent"))) return;
+            if (expected.equals(inFeed("document.getElementById('account-email').textContent"))) {
+                // Playing clips keep the screen redrawing, which stops Espresso from ever going idle.
+                inFeed("(function () { document.querySelectorAll('video').forEach(function (v) { v.pause(); }); return 'paused'; })()");
+                return;
+            }
             SystemClock.sleep(200);
         }
         fail("The home feed never showed " + email);
