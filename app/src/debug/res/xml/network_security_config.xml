@@ -2,6 +2,6 @@
 <!-- Debug builds only: 10.0.2.2 is how an emulator reaches the computer it runs on. -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
-        <domain>10.0.2.2</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
     </domain-config>
 </network-security-config>
