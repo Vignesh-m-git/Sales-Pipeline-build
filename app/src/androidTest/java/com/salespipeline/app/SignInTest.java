@@ -13,25 +13,34 @@ import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.hamcrest.Matchers.allOf;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.View;
+import android.view.Window;
 
 import androidx.annotation.StringRes;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
+
+import com.google.android.material.color.MaterialColors;
 
 import org.hamcrest.Description;
 import org.hamcrest.Matcher;
@@ -249,14 +258,21 @@ public class SignInTest {
     }
 
     @Test
-    public void darkMode() {
+    public void staysLightOnAPhoneInDarkMode() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() ->
                 AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES));
-        try {
-            openApp();
-            tap(R.id.switch_mode);
-            fill(email, "Blue-Kite", "", "");
-            screenshot("dark-mode");
+        try (ActivityScenario<AuthActivity> screen = ActivityScenario.launch(AuthActivity.class)) {
+            waitFor(withId(R.id.captcha_picture), isDisplayed());
+            screen.onActivity(activity -> {
+                int phone = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+                assertEquals(Configuration.UI_MODE_NIGHT_YES, phone);
+                int background = MaterialColors.getColor(activity, android.R.attr.colorBackground, Color.BLACK);
+                assertTrue(ColorUtils.calculateLuminance(background) > .5);
+                Window window = activity.getWindow();
+                WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+                assertTrue(bars.isAppearanceLightStatusBars() && bars.isAppearanceLightNavigationBars());
+            });
+            screenshot("phone-in-dark-mode");
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() ->
                     AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM));

@@ -2,7 +2,6 @@ package com.salespipeline.app;
 
 import android.os.Bundle;
 
-import androidx.activity.EdgeToEdge;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.ViewModelProvider;
@@ -15,7 +14,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
+        ScreenEdges.fill(this);
         MainViewModel model = new ViewModelProvider(this).get(MainViewModel.class);
         if (model.email() == null) {
             openSignIn(false);

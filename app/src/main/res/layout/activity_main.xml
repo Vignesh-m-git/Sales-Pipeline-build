@@ -7,15 +7,16 @@
     android:orientation="vertical"
     android:padding="24dp">
 
-    <View
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:background="@drawable/brand_tile" />
+    <ImageView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:contentDescription="@string/app_name"
+        android:src="@drawable/logo" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="32dp"
         android:text="@string/signed_in_as"
         android:textAppearance="?textAppearanceBodyLarge"
         android:textColor="?colorOnSurfaceVariant" />

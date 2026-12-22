@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sales Pipeline</string>
+    <string name="app_name">Aura-X</string>
 
     <string name="sign_in_title">Sign in</string>
     <string name="create_account_title">Create your account</string>
