@@ -1,6 +1,6 @@
 # Sales-Pipeline-build
 
-An Android app, written in Java, with a sign-in screen whose checks run on a server (Supabase).
+Aura-X: an Android app, written in Java, with a sign-in screen whose checks run on a server (Supabase).
 
 | Folder | What it is |
 | --- | --- |
@@ -26,8 +26,8 @@ The app contains no Supabase key. It only talks to `auth-api`.
 
 ## Building
 
-Every push runs [Build and test](.github/workflows/build.yml), which offers `sales-pipeline.apk` for download on the page
-of the run. Each build is signed with a new temporary key, so uninstall the old app before installing a newer one.
+Every push runs [Build and test](.github/workflows/build.yml), which offers `aura-x.apk` for download on the page of the
+run. Each build is signed with a new temporary key, so uninstall the old app before installing a newer one.
 
 To build it yourself, install Android Studio or the Android SDK and run `./gradlew assembleRelease`.
 

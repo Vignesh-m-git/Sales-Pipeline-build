@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sales Pipeline</string>
+    <string name="app_name">Aura-X</string>
 
     <string name="sign_in_title">Sign in</string>
     <string name="create_account_title">Create your account</string>
@@ -45,6 +45,4 @@
     <string name="offline">Couldn\'t reach the server. Check your internet connection and try again.</string>
     <string name="unexpected">Something went wrong. Try again.</string>
 
-    <string name="signed_in_as">Signed in as</string>
-    <string name="sign_out">Sign out</string>
 </resources>

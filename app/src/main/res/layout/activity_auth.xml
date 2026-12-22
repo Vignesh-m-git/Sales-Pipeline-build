@@ -20,23 +20,17 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintWidth_max="440dp">
 
-            <View
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/brand_tile" />
-
-            <TextView
-                android:layout_width="match_parent"
+            <ImageView
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/app_name"
-                android:textAppearance="?textAppearanceTitleMedium"
-                android:textColor="?colorOnSurfaceVariant" />
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/logo" />
 
             <TextView
                 android:id="@+id/title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
                 android:textAppearance="?textAppearanceHeadlineMedium"
                 tools:text="@string/sign_in_title" />
 

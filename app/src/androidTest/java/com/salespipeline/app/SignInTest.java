@@ -13,25 +13,37 @@ import static androidx.test.espresso.matcher.ViewMatchers.isEnabled;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.hamcrest.Matchers.allOf;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.View;
+import android.view.Window;
 
 import androidx.annotation.StringRes;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
+import androidx.test.runner.lifecycle.Stage;
+
+import com.google.android.material.color.MaterialColors;
 
 import org.hamcrest.Description;
 import org.hamcrest.Matcher;
@@ -44,6 +56,7 @@ import org.junit.runner.RunWith;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
@@ -87,12 +100,12 @@ public class SignInTest {
         fill(email, PASSWORD, PASSWORD, CAPTCHA_ANSWER);
         screenshot("strong-password");
         tap(R.id.submit);
-        waitFor(withId(R.id.account_email), withText(email));
+        waitForFeedEmail(email);
         screenshot("signed-in");
 
         openApp();
-        waitFor(withId(R.id.account_email), withText(email));
-        tapWithoutScrolling(R.id.sign_out);
+        waitForFeedEmail(email);
+        signOutInFeed();
         waitFor(withId(R.id.title), withText(R.string.sign_in_title));
 
         fill(email, "Not-The-One-77", null, CAPTCHA_ANSWER);
@@ -102,7 +115,7 @@ public class SignInTest {
 
         fill(email, PASSWORD, null, CAPTCHA_ANSWER);
         tap(R.id.submit);
-        waitFor(withId(R.id.account_email), withText(email));
+        waitForFeedEmail(email);
     }
 
     @Test
@@ -143,7 +156,7 @@ public class SignInTest {
             type(R.id.repeated_password, PASSWORD);
             closeSoftKeyboard();
             tap(R.id.submit);
-            waitFor(withId(R.id.account_email), withText(email));
+            waitForFeedEmail(email);
         }
     }
 
@@ -174,7 +187,7 @@ public class SignInTest {
         Session session = api.signUp(email, PASSWORD, api.captcha().id, CAPTCHA_ANSWER);
         sessions.save(new Session(session.toJson().put("expiresAt", 0)));
         openApp();
-        waitFor(withId(R.id.account_email), withText(email));
+        waitForFeedEmail(email);
 
         long giveUpAt = SystemClock.uptimeMillis() + PATIENCE_MS;
         while (sessions.load().refreshToken.equals(session.refreshToken)) {
@@ -249,18 +262,58 @@ public class SignInTest {
     }
 
     @Test
-    public void darkMode() {
+    public void staysLightOnAPhoneInDarkMode() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() ->
                 AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES));
-        try {
-            openApp();
-            tap(R.id.switch_mode);
-            fill(email, "Blue-Kite", "", "");
-            screenshot("dark-mode");
+        try (ActivityScenario<AuthActivity> screen = ActivityScenario.launch(AuthActivity.class)) {
+            waitFor(withId(R.id.captcha_picture), isDisplayed());
+            screen.onActivity(activity -> {
+                int phone = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+                assertEquals(Configuration.UI_MODE_NIGHT_YES, phone);
+                int background = MaterialColors.getColor(activity, android.R.attr.colorBackground, Color.BLACK);
+                assertTrue(ColorUtils.calculateLuminance(background) > .5);
+                Window window = activity.getWindow();
+                WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+                assertTrue(bars.isAppearanceLightStatusBars() && bars.isAppearanceLightNavigationBars());
+            });
+            screenshot("phone-in-dark-mode");
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() ->
                     AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM));
         }
+    }
+
+    /** The screen the app shows now, which is the home feed once signed in. */
+    private static MainActivity feedActivity() {
+        for (Activity activity : ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)) {
+            if (activity instanceof MainActivity) return (MainActivity) activity;
+        }
+        return null;
+    }
+
+    private static void waitForFeedEmail(String email) {
+        for (int i = 0; i < 50; i++) {
+            AtomicBoolean shown = new AtomicBoolean();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                MainActivity home = feedActivity();
+                if (home != null && email.equals(home.shownEmailForTests())) {
+                    // Playing clips keep the screen redrawing, which stops Espresso from ever going idle.
+                    home.pauseClipsForTests();
+                    shown.set(true);
+                }
+            });
+            if (shown.get()) return;
+            SystemClock.sleep(200);
+        }
+        fail("The home feed never showed " + email);
+    }
+
+    private static void signOutInFeed() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            MainActivity home = feedActivity();
+            if (home != null) home.signOutForTests();
+        });
     }
 
     /** Opens the app from its icon. If nobody is signed in, waits until the captcha has arrived. */

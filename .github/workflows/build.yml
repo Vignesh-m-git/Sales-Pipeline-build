@@ -49,11 +49,11 @@ jobs:
       - name: Explain the failure
         if: failure()
         run: .github/scripts/explain-failure.sh gradle.log
-      - run: mv app/build/outputs/apk/release/app-release.apk sales-pipeline.apk
+      - run: mv app/build/outputs/apk/release/app-release.apk aura-x.apk
       - name: Offer the APK for download
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: sales-pipeline.apk
+          path: aura-x.apk
           archive: false
           if-no-files-found: error
 
@@ -83,7 +83,7 @@ jobs:
           deno-version: 2.9.9
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sales-pipeline.apk
+          name: aura-x.apk
           skip-decompress: true
       - name: Let the emulator use hardware acceleration
         run: |
@@ -105,7 +105,7 @@ jobs:
           profile: pixel_6
           script: |
             bash -o pipefail -c "./gradlew connectedDebugAndroidTest -PauthApiUrl=http://10.0.2.2:8787/auth-api 2>&1 | tee gradle.log"
-            .github/scripts/try-finished-apk.sh sales-pipeline.apk
+            .github/scripts/try-finished-apk.sh aura-x.apk
       - name: Explain the failure
         if: failure()
         run: .github/scripts/explain-failure.sh gradle.log
