@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sales Pipeline</string>
+
+    <string name="sign_in_title">Sign in</string>
+    <string name="create_account_title">Create your account</string>
+    <string name="email">Email</string>
+    <string name="password">Password</string>
+    <string name="repeated_password">Repeat password</string>
+    <string name="sign_in">Sign in</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="create_account">Create account</string>
+    <string name="creating_account">Creating account…</string>
+    <string name="switch_to_create_account">New here? Create an account</string>
+    <string name="switch_to_sign_in">Already have an account? Sign in</string>
+
+    <string name="rule_length">12 to 72 characters</string>
+    <string name="rule_letters">Uppercase and lowercase letters</string>
+    <string name="rule_number">A number</string>
+    <string name="rule_symbol">A symbol, such as ! or #</string>
+    <string name="rule_guessable">No common words, runs like 1234, or your email name</string>
+    <string name="rule_met">Done</string>
+    <string name="rule_unmet">Still needed</string>
+
+    <string name="captcha_picture">Picture of five letters and numbers</string>
+    <string name="captcha_unavailable">Couldn\'t load the picture.\nTap the arrow to try again.</string>
+    <string name="new_captcha">Show a different picture</string>
+    <string name="captcha_answer">Characters in the picture</string>
+    <string name="captcha_help">Capital letters don\'t matter</string>
+
+    <string name="email_invalid">Enter a valid email address, like name@example.com</string>
+    <string name="password_missing">Enter your password</string>
+    <string name="password_weak">This password doesn\'t meet every rule below</string>
+    <string name="passwords_differ">The passwords don\'t match</string>
+    <string name="captcha_missing">Type the 5 characters in the picture</string>
+    <string name="captcha_wrong">That didn\'t match, or the picture expired. Try this new one.</string>
+    <string name="wrong_credentials">The email or password is incorrect.</string>
+    <string name="email_unconfirmed">This email address hasn\'t been confirmed yet.</string>
+    <string name="email_taken">An account with this email already exists. Sign in instead.</string>
+    <plurals name="too_many_attempts">
+        <item quantity="one">Too many attempts. Try again in %d minute.</item>
+        <item quantity="other">Too many attempts. Try again in %d minutes.</item>
+    </plurals>
+    <string name="session_ended">Your session has ended. Sign in again.</string>
+    <string name="offline">Couldn\'t reach the server. Check your internet connection and try again.</string>
+    <string name="unexpected">Something went wrong. Try again.</string>
+
+    <string name="signed_in_as">Signed in as</string>
+    <string name="sign_out">Sign out</string>
+</resources>
