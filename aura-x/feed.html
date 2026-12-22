@@ -129,6 +129,8 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .active .on-dot { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--orange); border: 2px solid #fff; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 90px; z-index: 40; background: var(--navy); color: #fff; font-size: 13.5px; padding: 10px 16px; border-radius: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; white-space: nowrap; }
 .toast.show { opacity: 1; }
+.signout { display: block; width: calc(100% - 32px); height: 48px; margin: 20px 16px 0; border-radius: 14px; border: 1px solid var(--navy); background: var(--card); color: var(--navy); font-size: 15px; font-weight: 700; }
+.signout:active { background: var(--soft); }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -355,9 +357,23 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
     </div>
   </section>
 
+  <!-- Settings: the account and sign-out (sign-out works in the app) -->
+  <section id="settings" class="screen" hidden aria-label="Settings">
+    <div class="sub-top">
+      <button class="icon-btn" data-go="home" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
+      <h1>Settings</h1>
+      <span></span>
+    </div>
+    <div class="group">Account</div>
+    <div class="list">
+      <div class="row"><div class="ava"><div class="in">@</div></div><div class="txt"><b>Signed in as</b><span class="prev" id="account-email">Preview only</span></div></div>
+    </div>
+    <button class="signout" data-sign-out>Sign out</button>
+  </section>
+
   <!-- Bottom bar: exactly six tabs -->
   <nav class="tabs" aria-label="Main">
-    <button class="tab" data-toast="Settings are coming soon"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
+    <button class="tab" data-go="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
   <circle cx="12" cy="12" r="3" /></svg><span>Settings</span></button>
     <button class="tab on" aria-current="page" data-home><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
   <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span><i class="d"></i></button>
@@ -382,7 +398,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const views = { home: $("#home"), notifications: $("#notifications"), messages: $("#messages") };
+  const views = { home: $("#home"), notifications: $("#notifications"), messages: $("#messages"), settings: $("#settings") };
   const top = $("#top"), tabs = $$(".tab");
 
   /* Screens: home feed, likes & activity, friends & messages */
@@ -411,6 +427,14 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
   }
   $$("[data-toast]").forEach((b) => b.addEventListener("click", () => toast(b.dataset.toast)));
   $$("[data-msg]").forEach((b) => b.addEventListener("click", () => { b.textContent = "Following"; b.style.background = "#E2E8F0"; b.style.color = "#0F294A"; }));
+
+  /* Account: inside the app, the page gets the signed-in email and sign-out from the app */
+  const app = window.AuraX || null;
+  if (app && typeof app.email === "function") $("#account-email").textContent = app.email();
+  $("[data-sign-out]").addEventListener("click", () => {
+    if (app && typeof app.signOut === "function") app.signOut();
+    else toast("Sign out works in the app");
+  });
 
   /* Welcome strip: dismissible, fades as the feed scrolls */
   const welcome = $("#welcome");

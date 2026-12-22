@@ -45,6 +45,4 @@
     <string name="offline">Couldn\'t reach the server. Check your internet connection and try again.</string>
     <string name="unexpected">Something went wrong. Try again.</string>
 
-    <string name="signed_in_as">Signed in as</string>
-    <string name="sign_out">Sign out</string>
 </resources>
