@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.ViewCompat;
@@ -27,6 +28,12 @@ public final class AuthActivity extends AppCompatActivity {
 
     private static final String SESSION_ENDED = "session_ended";
 
+    private final OnBackPressedCallback backToSignIn = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            model.switchMode();
+        }
+    };
     private ActivityAuthBinding views;
     private AuthViewModel model;
     private Map<PasswordRules.Rule, TextView> ruleViews;
@@ -44,7 +51,7 @@ public final class AuthActivity extends AppCompatActivity {
         EdgeToEdge.enable(this);
         views = ActivityAuthBinding.inflate(getLayoutInflater());
         setContentView(views.getRoot());
-        ScreenEdges.keepContentClear(views.getRoot());
+        ScreenEdges.avoid(views.getRoot());
         ViewCompat.setAccessibilityHeading(views.title, true);
         ruleViews = Map.of(
                 PasswordRules.Rule.LENGTH, views.ruleLength,
@@ -65,6 +72,7 @@ public final class AuthActivity extends AppCompatActivity {
         views.newCaptcha.setOnClickListener(view -> model.replaceCaptcha());
         views.submit.setOnClickListener(view -> submit());
         views.switchMode.setOnClickListener(view -> model.switchMode());
+        getOnBackPressedDispatcher().addCallback(this, backToSignIn);
         model.state().observe(this, this::show);
     }
 
@@ -107,6 +115,7 @@ public final class AuthActivity extends AppCompatActivity {
         views.repeatedPasswordField.setVisibility(creating ? View.VISIBLE : View.GONE);
         views.switchMode.setText(creating ? R.string.switch_to_sign_in : R.string.switch_to_create_account);
         views.switchMode.setEnabled(!state.sending);
+        backToSignIn.setEnabled(creating && !state.sending);
         if (state.sending) {
             views.submit.setText(creating ? R.string.creating_account : R.string.signing_in);
         } else {
@@ -134,16 +143,21 @@ public final class AuthActivity extends AppCompatActivity {
     }
 
     private void showProblems(AuthState state) {
-        views.emailField.setError(inWords(state, Problem.EMAIL_INVALID));
-        views.passwordField.setError(inWords(state, Problem.PASSWORD_MISSING, Problem.PASSWORD_WEAK));
-        views.repeatedPasswordField.setError(inWords(state, Problem.PASSWORDS_DIFFER));
-        views.captchaField.setError(inWords(state, Problem.CAPTCHA_MISSING, Problem.CAPTCHA_WRONG));
+        showError(views.emailField, inWords(state, Problem.EMAIL_INVALID));
+        showError(views.passwordField, inWords(state, Problem.PASSWORD_MISSING, Problem.PASSWORD_WEAK));
+        showError(views.repeatedPasswordField, inWords(state, Problem.PASSWORDS_DIFFER));
+        showError(views.captchaField, inWords(state, Problem.CAPTCHA_MISSING, Problem.CAPTCHA_WRONG));
 
         String message = inWords(state,
                 Problem.WRONG_CREDENTIALS, Problem.EMAIL_UNCONFIRMED, Problem.EMAIL_TAKEN,
                 Problem.TOO_MANY_ATTEMPTS, Problem.SESSION_ENDED, Problem.OFFLINE, Problem.UNEXPECTED);
         views.message.setText(message);
         views.message.setVisibility(message == null ? View.GONE : View.VISIBLE);
+    }
+
+    private static void showError(TextInputLayout field, @Nullable String error) {
+        field.setError(error);
+        field.setErrorEnabled(error != null); // Without this, the space for the error stays.
     }
 
     /** Describes whichever of these problems there are, or returns null when there are none. */

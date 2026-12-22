@@ -2,6 +2,7 @@ package com.salespipeline.app;
 
 import static androidx.test.espresso.Espresso.closeSoftKeyboard;
 import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.Espresso.pressBack;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
@@ -15,6 +16,7 @@ import static org.hamcrest.Matchers.allOf;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -24,11 +26,16 @@ import android.view.View;
 
 import androidx.annotation.StringRes;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import org.hamcrest.Description;
 import org.hamcrest.Matcher;
+import org.hamcrest.TypeSafeMatcher;
+import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -47,13 +54,16 @@ public class SignInTest {
 
     private static final String PASSWORD = "Blue-Kite92-Rain";
     private static final String CAPTCHA_ANSWER = "ACE47";
+    private static final int PATIENCE_MS = 20_000;
 
     private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+    private final AuthApi api = new AuthApi();
+    private final SessionStore sessions = new SessionStore(context);
     private final String email = "asha" + System.nanoTime() + "@example.com";
 
     @Before
     public void startSignedOut() {
-        new SessionStore(context).clear();
+        sessions.clear();
     }
 
     @Test
@@ -135,12 +145,10 @@ public class SignInTest {
 
     @Test
     public void storedSessionIsEncrypted() throws Exception {
-        AuthApi api = new AuthApi();
         Session session = api.signUp(email, PASSWORD, api.captcha().id, CAPTCHA_ANSWER);
-        SessionStore store = new SessionStore(context);
-        store.save(session);
+        sessions.save(session);
 
-        Session loaded = store.load();
+        Session loaded = sessions.load();
         assertNotNull(loaded);
         assertTrue(loaded.refreshToken.equals(session.refreshToken) && loaded.email.equals(email));
         for (Object stored : context.getSharedPreferences("session", Context.MODE_PRIVATE).getAll().values()) {
@@ -155,6 +163,84 @@ public class SignInTest {
                 .edit().putString("session", "bm90IGEgcmVhbCBzZXNzaW9u").commit();
         openApp();
         waitFor(withId(R.id.title), withText(R.string.sign_in_title));
+    }
+
+    @Test
+    public void oldSessionIsRenewed() throws Exception {
+        Session session = api.signUp(email, PASSWORD, api.captcha().id, CAPTCHA_ANSWER);
+        sessions.save(new Session(session.toJson().put("expiresAt", 0)));
+        openApp();
+        waitFor(withId(R.id.account_email), withText(email));
+
+        long giveUpAt = SystemClock.uptimeMillis() + PATIENCE_MS;
+        while (sessions.load().refreshToken.equals(session.refreshToken)) {
+            assertTrue("The session was never renewed", SystemClock.uptimeMillis() < giveUpAt);
+            SystemClock.sleep(100);
+        }
+    }
+
+    @Test
+    public void endedSessionMeansSigningInAgain() throws Exception {
+        JSONObject ended = new JSONObject()
+                .put("accessToken", "ended")
+                .put("refreshToken", "ended")
+                .put("user", new JSONObject().put("email", email))
+                .put("expiresAt", 0);
+        sessions.save(new Session(ended));
+        openApp();
+        waitFor(withId(R.id.message), withText(R.string.session_ended));
+    }
+
+    @Test
+    public void fiveWrongPasswordsPauseTheAccount() throws Exception {
+        api.signUp(email, PASSWORD, api.captcha().id, CAPTCHA_ANSWER);
+        for (int i = 0; i < 5; i++) {
+            try {
+                api.signIn(email, "Not-The-One-77", api.captcha().id, CAPTCHA_ANSWER);
+                fail("A wrong password was accepted");
+            } catch (AuthException e) {
+                assertTrue(e.problems.contains(Problem.WRONG_CREDENTIALS));
+            }
+        }
+        openApp();
+        fill(email, PASSWORD, null, CAPTCHA_ANSWER);
+        tap(R.id.submit);
+        waitFor(withId(R.id.message),
+                withText(context.getResources().getQuantityString(R.plurals.too_many_attempts, 15, 15)));
+        screenshot("paused");
+    }
+
+    @Test
+    public void keyboardNeverCoversTheFieldInUse() {
+        openApp();
+        tap(R.id.switch_mode);
+        onView(withId(R.id.captcha_answer)).perform(scrollTo(), click());
+        waitFor(withId(R.id.captcha_answer), isAboveTheKeyboard());
+        screenshot("keyboard");
+    }
+
+    @Test
+    public void backLeavesTheNewAccountForm() {
+        openApp();
+        tap(R.id.switch_mode);
+        waitFor(withId(R.id.title), withText(R.string.create_account_title));
+        pressBack();
+        waitFor(withId(R.id.title), withText(R.string.sign_in_title));
+    }
+
+    @Test
+    public void pictureCanBeLoadedAfterReconnecting() {
+        setOnline(false);
+        try {
+            ActivityScenario.launch(MainActivity.class);
+            waitFor(withId(R.id.captcha_unavailable), isDisplayed());
+            waitFor(withId(R.id.message), withText(R.string.offline));
+            screenshot("offline");
+        } finally {
+            setOnline(true);
+        }
+        tap(R.id.new_captcha);
+        waitFor(withId(R.id.captcha_picture), isDisplayed());
     }
 
     @Test
@@ -175,7 +261,7 @@ public class SignInTest {
     /** Opens the app from its icon. If nobody is signed in, waits until the captcha has arrived. */
     private void openApp() {
         ActivityScenario.launch(MainActivity.class);
-        if (new SessionStore(context).load() == null) waitFor(withId(R.id.captcha_picture), isDisplayed());
+        if (sessions.load() == null) waitFor(withId(R.id.captcha_picture), isDisplayed());
     }
 
     private void fill(String email, String password, String repeatedPassword, String captchaAnswer) {
@@ -204,9 +290,50 @@ public class SignInTest {
         return hasDescendant(allOf(withText(text), isDisplayed()));
     }
 
+    private static Matcher<View> isAboveTheKeyboard() {
+        return new TypeSafeMatcher<>() {
+            @Override
+            protected boolean matchesSafely(View field) {
+                WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(field);
+                if (insets == null || !insets.isVisible(WindowInsetsCompat.Type.ime())) return false;
+                int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                int[] position = new int[2];
+                field.getLocationInWindow(position);
+                return position[1] + field.getHeight() <= field.getRootView().getHeight() - keyboard;
+            }
+
+            @Override
+            public void describeTo(Description description) {
+                description.appendText("above an open keyboard");
+            }
+        };
+    }
+
+    /** Switches the phone's own connections, then waits until the server can or can't be reached. */
+    private void setOnline(boolean online) {
+        for (String connection : new String[] {"wifi", "data"}) {
+            InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                    .executeShellCommand("svc " + connection + (online ? " enable" : " disable"));
+        }
+        long giveUpAt = SystemClock.uptimeMillis() + 3 * PATIENCE_MS;
+        while (canReachServer() != online) {
+            assertTrue("The connection never changed", SystemClock.uptimeMillis() < giveUpAt);
+            SystemClock.sleep(500);
+        }
+    }
+
+    private boolean canReachServer() {
+        try {
+            api.captcha();
+            return true;
+        } catch (AuthException e) {
+            return false;
+        }
+    }
+
     /** Checks a view again and again until it is right, because replies arrive in the background. */
     private static void waitFor(Matcher<View> view, Matcher<View> condition) {
-        long giveUpAt = SystemClock.uptimeMillis() + 20_000;
+        long giveUpAt = SystemClock.uptimeMillis() + PATIENCE_MS;
         while (true) {
             try {
                 onView(view).check(matches(condition));

@@ -24,7 +24,7 @@ public final class MainActivity extends AppCompatActivity {
 
         ActivityMainBinding views = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(views.getRoot());
-        ScreenEdges.keepContentClear(views.getRoot());
+        ScreenEdges.avoid(views.getRoot());
         views.accountEmail.setText(model.email());
         views.signOut.setOnClickListener(view -> model.signOut());
         model.status().observe(this, status -> {

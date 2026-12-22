@@ -5,7 +5,7 @@ An Android app, written in Java, with a sign-in screen whose checks run on a ser
 | Folder | What it is |
 | --- | --- |
 | `app/` | The Android app |
-| `supabase/functions/auth-api/` | The server: every rule below is enforced here |
+| `supabase/functions/auth-api/` | The server. It checks everything itself and never trusts the app |
 | `supabase/migrations/` | The database tables for captchas and attempt limits |
 | `supabase/functions/tests/` | Server tests, and a local server for trying the app without Supabase |
 | `testdata/` | Example emails and passwords that both the app and the server are tested with |
